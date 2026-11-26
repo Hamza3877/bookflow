@@ -1,113 +1,191 @@
-# BookFlow: multi-tenant booking and rental platform
+# BookFlow: Multi-Tenant Booking & Rental Platform (MERN + TypeScript)
+
+A booking platform for rental businesses. Car rental companies, villa owners and apartment hosts each get their own dashboard, and customers can search, pick dates, pay and manage their trips.
+
+I built it to the problems real booking sites deal with: two people trying to book the same dates, payments that must not be lost, and businesses that should never see each other's data.
 
 Customers search cars, villas and apartments on a map, pick dates, pay, and manage bookings.
 Businesses (tenants) manage their own listings, prices and bookings from a dashboard.
 An admin watches the whole platform.
 
-**Stack:** React 18 + TypeScript + Vite + Tailwind, Redux Toolkit, TanStack Query, Node + Express + TypeScript, MongoDB (Mongoose), JWT auth, Stripe (test mode), Leaflet maps, Recharts, optional Gemini AI. Everything has a free option.
 
-## Run it on your computer (about 5 minutes)
+**Live demo:**  https://bookflow-puce.vercel.app/
 
-You need **Node.js 18.18 or newer** and a MongoDB database (pick one):
+What it does
+- Customers: search by city, type, dates, guests and price in list or map view. They see the full price (weekend and long-stay rules) before booking, their dates are held for 10 minutes while they pay, and they can cancel or leave a review.
+- Business owners: a dashboard with revenue, occupancy and charts, plus listing, pricing and booking management.
+- Admin: users, businesses and an audit log.
 
-* **Free cloud (easiest):** create a free cluster at mongodb.com/atlas, then copy its connection string.
-* **Docker:** `docker compose up -d mongo`, then use `mongodb://127.0.0.1:27017/bookflow`.
+Problems I focused on
+- No double bookings: every night is stored separately with a unique database index, so two people can never book the same night, even at the same moment.
+- Booking states (held, confirmed, completed, cancelled, expired) with unpaid holds released automatically.
+- Multi-tenant data: owners only see their own business, enforced on the server.
+- Secure login: JWT access token with a refresh token in an httpOnly cookie, and role-based access.
+- Photo upload: images are uploaded to Cloudinary and the app stores the image link, so pictures load fast from a CDN.
 
-```bash
-npm install                      # installs server and client together
-cp server/.env.example server/.env   # Windows: copy server\.env.example server\.env
-# open server/.env and set MONGODB_URI and two long random JWT secrets
-npm run seed                     # creates demo businesses, listings and bookings
-npm run dev                      # API on :5000, website on http://localhost:5173
+
+**Demo logins** are in the table below, so you can try every role without signing up.
+
+Open the live demo and use the one-click buttons on the login page, or type these in.
+
+| Role | Email | Password | What you will see |
+|---|---|---|---|
+| Customer | demo@bookflow.dev | Demo@123 | Search, book, pay, review |
+| Business owner | owner@bookflow.dev | Owner@123 | Dashboard, listings, bookings (Karachi Car Rentals) |
+| Business owner 2 | hunza@bookflow.dev | Owner@123 | A different business with its own data (Northern Escapes) |
+| Admin | admin@bookflow.dev | Admin@123 | Users, businesses, activity log |
+
+
+
+---
+
+## Screens
+
+**Customer**
+
+| Screen | What it does |
+|---|---|
+| Home | Search box, filters, list and map view |
+| Listing page | Photos, description, availability calendar, price breakdown, map, reviews |
+| Checkout | 10-minute countdown and payment |
+| My bookings | Upcoming, past and cancelled trips, plus reviews |
+
+![Home page with search and listings](docs/screenshots/homepage.png)
+
+![entry detail](docs/screenshots/entrydetail.png)
+
+![mapview](docs/screenshots/mapview.png)
+
+![mybooking](docs/screenshots/mybooking.png)
+
+![mybookupcome](docs/screenshots/mybookupcome.png)
+
+![review](docs/screenshots/review.png)
+
+![Checkout with countdown](docs/screenshots/checkout.png)
+
+**Business owner**
+
+| Screen | What it does |
+|---|---|
+| Dashboard | Revenue, occupancy, charts, upcoming check-ins |
+| Listings | All of the business's listings, switch on or off, edit, delete |
+| Add or edit listing | Details, pricing rules, location and photo upload |
+| Bookings | Every booking, with a status filter and cancel |
+
+![Owner dashboard](docs/screenshots/ownerdashboard.png)
+
+![listing](docs/screenshots/ownerlistng.png)
+
+![Add listing with photo upload](docs/screenshots/owneraddlisting.png)
+
+![book view](docs/screenshots/ownerbookingview.png)
+
+**Admin**
+
+| Screen | What it does |
+|---|---|
+| Admin panel | Overview, users, businesses and the activity log |
+
+![Admin panel](docs/screenshots/admindashboard.png)
+
+
+**Signup, Login**
+
+![Sign Up, Login](docs/screenshots/signup.png)
+
+---
+
+
+
+## The three roles
+
+### Customer
+
+Someone who wants to rent a car or a place to stay.
+
+- Searches by city, type (car, villa, apartment, studio), dates, number of guests and price
+- Sees results as a list or on a map
+- Can type a normal sentence like *"7 seater in Karachi this weekend under 30k"* and the search fills in the filters
+- Sees the full price before booking, including weekend prices and long-stay discounts
+- Reserves the dates, which are held for 10 minutes while they pay
+- Pays at checkout
+- Sees all trips in **My bookings**, can cancel, and can leave a review once the stay is over
+- Can view prices in PKR, USD, EUR, GBP or AED (shown as an estimate)
+
+### Business owner
+
+Someone who rents things out. Each owner has a business, and sees only that business's data.
+
+- A dashboard with revenue, number of paid bookings, occupancy for the next 30 days, a revenue chart, bookings by status, top listings and upcoming check-ins
+- Adds, edits, hides and deletes listings, with photo upload
+- Sets pricing rules: base price per night, a weekend price increase, and a discount for stays of 7 nights or more
+- Sees every booking for the business and can cancel one
+
+### Admin
+
+The person running the whole platform.
+
+- Overview numbers: users, businesses, listings, bookings and total revenue
+- A list of all users and all businesses
+- An activity log showing who did what and when (bookings, payments, cancellations, listing changes)
+
+---
+
+## The interesting parts
+
+These are the things I spent the most time on.
+
+**1. No double bookings.**
+Every booked night is saved as its own record, and the database has a unique rule on listing plus date. If two people click Reserve for the same night at the same second, the database accepts one and rejects the other. I did not rely on checking first and saving second, because that can fail when two requests arrive together.
+
+**2. Holding dates while paying.**
+When a customer picks dates, they get a booking in a "held" state for 10 minutes. A background job runs every minute and frees any hold that was not paid.
+
+**3. A booking has clear states.**
+Held, confirmed, completed, cancelled, expired. A booking can only move along allowed paths. For example, a cancelled booking can never become confirmed. This is written in one small file and covered by tests.
+
+**4. Businesses stay separate.**
+Each owner belongs to one business. The server checks this on every request, not just in the screens. An owner cannot read or change another business's listings or bookings, even by calling the API directly.
+
+**5. Safer login.**
+The short-lived access token stays in memory. The longer-lived refresh token sits in an httpOnly cookie, which JavaScript cannot read. Logging out cancels old refresh tokens. Every page and API route also checks the user's role.
+
+**6. Pricing is plain, testable code.**
+The price comes from one function with no database calls: nights times the base price, plus the weekend increase, minus the long-stay discount. It has tests.
+
+---
+
+## What it is built with
+
+| Part | Tools |
+|---|---|
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, React Router |
+| State and data | Redux Toolkit, TanStack Query, Axios |
+| Backend | Node.js, Express, TypeScript |
+| Database | MongoDB with Mongoose |
+| Security | JWT, bcrypt, Helmet, rate limiting, Zod validation |
+| Extras | Stripe, Leaflet maps, Recharts, Cloudinary photo upload,  Gemini AI search |
+| Testing and tools | Vitest, GitHub Actions, Docker |
+| Hosting (all free) | Vercel, Railway, MongoDB Atlas |
+
+---
+
+## How the code is organised
+
+```
+server/src/
+  modules/     one folder per feature (auth, listings, bookings, reviews, dashboard, admin ...)
+  services/    the business rules (pricing, booking states, booking logic, payments)
+  models/      the database shapes
+  middleware/  login checks, role checks, error handling
+  jobs/        the background job that frees unpaid holds
+client/src/
+  pages/       one file per screen
+  components/  reusable pieces (buttons, calendar, listing card, map ...)
+  api/         every call to the server in one place
+  store/       Redux slices (login, currency, booking draft)
 ```
 
-### Demo logins (created by `npm run seed`)
+---
 
-| Role | Email | Password |
-|---|---|---|
-| Customer | demo@bookflow.dev | Demo@123 |
-| Business owner | owner@bookflow.dev | Owner@123 |
-| Business owner 2 | hunza@bookflow.dev | Owner@123 |
-| Admin | admin@bookflow.dev | Admin@123 |
-
-The login page also has one-click buttons for these accounts.
-
-## What to show an interviewer (2-minute tour)
-
-1. **Home:** type "7 seater in Karachi this weekend under 30k" into Smart search. It becomes filters. Switch to the Map view.
-2. **Listing page:** pick dates on the calendar (booked nights are crossed out). The price breakdown shows weekend and long-stay rules.
-3. **Reserve:** the dates are held for 10 minutes with a countdown. Pay with the test card.
-4. **Owner login:** dashboard with revenue, occupancy and charts; edit listing prices; cancel a booking.
-5. **Admin login:** users, businesses and the audit log.
-
-## Folder structure
-
-```
-bookflow/
-  server/src/
-    config/        env.ts (validated settings), db.ts, constants.ts
-    models/        User, Tenant, Listing, Booking, BookedDay, Review, AuditLog
-    modules/       one folder per feature: auth, listings, bookings, reviews,
-                   dashboard, admin, ai, payments, currency
-                   (each has routes -> controller -> optional schema)
-    services/      business rules: pricing, booking state machine, booking logic,
-                   currency, AI search, Stripe
-    middleware/    auth (JWT + roles), validate (zod), errorHandler
-    jobs/          bookingJobs.ts (expire holds, complete stays)
-    seed/          seed.ts (demo data)
-  server/tests/    pricing + state machine tests
-  client/src/
-    api/           client.ts (axios + auto token refresh), endpoints.ts
-    store/         Redux Toolkit: auth, currency, booking draft
-    pages/         one file per screen (owner/ and admin/ are sub-folders)
-    components/    ui/ (Button, Field, Modal...), layout/, listings/, bookings/
-    hooks/ lib/ types/
-```
-
-**Rule of thumb for reading the code:** a request goes `route -> controller -> service -> model`.
-Routes say *which URL*, controllers handle *the request*, services hold *the business rules*, models describe *the data*.
-
-## The five engineering decisions (your talking points)
-
-1. **No double bookings.** Every booked night is one `BookedDay` document, and the collection has a *unique index* on `(listingId, date)`. If two people book the same night at the same moment, MongoDB itself rejects the second one (`services/booking.service.ts`). No locks, no race conditions, works on any MongoDB.
-2. **Temporary hold.** Choosing dates creates a `HELD` booking that expires in 10 minutes. A job running every minute frees unpaid holds.
-3. **Booking state machine.** `HELD -> CONFIRMED -> COMPLETED`, with `CANCELLED` and `EXPIRED` branches. Illegal moves are rejected (`services/bookingState.ts`, covered by tests).
-4. **Multi-tenancy.** Each business is a `Tenant`. Owners can only read and change data with their own `tenantId`; this is checked on the server, not just hidden in the UI.
-5. **Safe login.** Short-lived access token (15 min) kept in memory, long-lived refresh token in an httpOnly cookie. Logout bumps `tokenVersion`, which kills old refresh tokens.
-
-Pricing is a pure function (`services/pricing.service.ts`): base price, +X% on Friday/Saturday nights, discount from 7 nights.
-
-## Optional integrations (all free)
-
-* **Stripe test mode:** put your `sk_test_...` key in `STRIPE_SECRET_KEY`. Pay with card `4242 4242 4242 4242`. After redirect the server verifies the payment with Stripe, so it works even without webhooks. For webhooks locally: `stripe listen --forward-to localhost:5000/api/payments/webhook` and copy the `whsec_...` value to `STRIPE_WEBHOOK_SECRET`. Without a key, the app uses a built-in test payment form.
-* **Gemini AI search:** a free key from aistudio.google.com in `GEMINI_API_KEY`. Without it, a rule-based parser handles the Smart search. Free quotas and model names change, so check `GEMINI_MODEL` if it stops working.
-
-## Deploy for free
-
-1. **Database:** MongoDB Atlas free cluster. Allow access from anywhere (0.0.0.0/0) in Network Access.
-2. **API on Render (free web service):** New Web Service from your GitHub repo, root directory `server`, build command `npm install`, start command `npm start`. Add the env vars from `.env.example`, with `NODE_ENV=production` and `CLIENT_URL` set to your Vercel address. Free services sleep when idle, so the first request can take about 30 seconds. A free UptimeRobot ping every 5 minutes keeps it awake.
-3. **Website on Vercel (free Hobby):** import the repo, root directory `client`, framework Vite. Edit `client/vercel.json` and replace `YOUR-API-NAME.onrender.com` with your Render address. This forwards `/api` to the server, so cookies and CORS just work.
-4. Run `npm run seed` once against the Atlas database (set `MONGODB_URI` in `server/.env` to the Atlas string) so the demo accounts exist.
-
-Free tier rules change, so check each provider's pricing page before deploying.
-
-## Tests, scripts and Docker
-
-```bash
-npm test                      # pricing and state-machine tests
-npm run typecheck -w server   # full TypeScript check of the API
-npm run typecheck -w client
-docker compose up --build     # whole app at http://localhost:8080
-```
-
-## Troubleshooting
-
-* **"Invalid environment settings"** at startup: a value in `server/.env` is missing or too short.
-* **Cannot connect to MongoDB:** check `MONGODB_URI`, and on Atlas check Network Access and the password (special characters must be URL-encoded).
-* **Empty home page:** run `npm run seed`.
-* **Port in use:** change `PORT` in `server/.env` and the proxy target in `client/vite.config.ts`.
-* **Logged out after deploying:** the website and API are on different domains without the Vercel rewrite. Use the rewrite, or set `CROSS_SITE_COOKIES=true`.
-
-## Not included (honest scope)
-
-Refund handling on cancellation, email notifications, image upload (owners paste image links), Google login, PostgreSQL and Redis/BullMQ. The in-process job and MongoDB cover those needs at this size, and you can describe them as the natural next steps for scaling.
