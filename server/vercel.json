@@ -1,0 +1,4 @@
+{
+  "buildCommand": "echo done",
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}
